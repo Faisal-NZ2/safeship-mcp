@@ -23,100 +23,122 @@ AI coding agents move fast—and occasionally push `.env.local` to a public repo
 
 ```mermaid
 flowchart LR
-    A[Agent Request: push / deploy] --> B[SafeShip Scan]
-    B --> C[scan_secrets]
-    B --> D[check_gitignore]
+    A[Agent: Before push / deploy] --> B[SafeShip Pre-Flight]
+    B --> C[generate_safe_checklist]
+    C --> D[scan_secrets + check_gitignore]
     B --> E[verify_isolation_plan]
-    C & D & E --> F{All Checks Pass?}
-    F -- Yes --> G[Allow Push / Deploy]
-    F -- No --> H[Block & Report Redacted Findings]
+    D & E --> F{All Checks Pass?}
+    F -- Yes --> G[Proceed with Push / Deploy]
+    F -- No --> H[Abort & Report Redacted Findings]
 ```
 
 ## Terminal Preview
 
 ```text
 $ safeship-mcp -> scan_secrets
-{
-  "safe": false,
-  "findings": [
-    {
-      "file": "src/config.ts",
-      "line": 14,
-      "rule": "GOOGLE_API_KEY",
-      "snippet_redacted": "AIza...2345"
-    }
-  ]
-}
+### 🔴 [SAFESHIP] SECURITY ALERT: SECRETS DETECTED!
 
-# After moving key to .env (ignored by .gitignore):
+> ⚠️ CRITICAL RISK: 1 secret(s) found. Pushing or deploying this code will leak credentials!
+
+1. 🚨 CRITICAL LEAK: `src/config.ts` (Line 14)
+   - Rule: GOOGLE_API_KEY
+   - Redacted Snippet: `AIza...2345`
+
+# After moving the key to .env (ignored by .gitignore):
 $ safeship-mcp -> generate_safe_checklist
-# SafeShip Pre-Flight Checklist
+# 🛡️ SafeShip Pre-Flight Checklist
 
-**Status:** PASS
-- **Secrets Scan:** Clean
-- **Gitignore Check:** Valid
+## 🟢 STATUS: READY FOR SAFE SHIPMENT (ALL PASS)
+
+### Summary:
+- **Secrets Scan:** ✅ Clean
+- **Gitignore Check:** ✅ Valid
 ```
-
-## Demo
-
-> Drop a 15-second terminal recording at `assets/demo.gif` using [VHS](https://github.com/charmbracelet/vhs) or `asciinema`:
-> ```bash
-> vhs demo.tape -o assets/demo.gif
-> ```
 
 ## Quick Start
 
-### 1. Installation
+### 1. Run via `npx` or From Source
 
-Run directly via `npx`:
-
+**Option A — `npx` (when published to npm):**
 ```bash
 npx safeship-mcp
 ```
 
+**Option B — From Source (recommended for local auditing or before npm publish):**
+```bash
+git clone https://github.com/Faisal-NZ2/safeship-mcp.git
+cd safeship-mcp
+npm install
+npm run build
+```
+Then point your MCP client to `node /absolute/path/to/safeship-mcp/dist/index.js`.
+
 ### 2. Configure Your AI Agent / Editor
 
-Add `safeship-mcp` to your MCP configuration file so your AI agent (Claude Code, Antigravity, Cursor, etc.) automatically gains pre-flight safety guardrails:
-
-**For Claude Desktop / Claude Code (`claude_desktop_config.json`):**
+**Claude Desktop / Claude Code (`claude_desktop_config.json`):**
 ```json
 {
   "mcpServers": {
     "safeship": {
-      "command": "npx",
-      "args": ["-y", "safeship-mcp"]
+      "command": "node",
+      "args": ["/absolute/path/to/safeship-mcp/dist/index.js"]
     }
   }
 }
 ```
 
-**For Cursor (Settings > Features > MCP > Add New MCP Server):**
+**Antigravity (`mcp_config.json`):**
+```json
+{
+  "mcpServers": {
+    "safeship": {
+      "command": "node",
+      "args": ["/absolute/path/to/safeship-mcp/dist/index.js"]
+    }
+  }
+}
+```
+
+**Cursor (Settings > Features > MCP > Add New MCP Server):**
 - **Name:** `safeship`
 - **Type:** `command`
-- **Command:** `npx -y safeship-mcp`
+- **Command:** `node /absolute/path/to/safeship-mcp/dist/index.js`
+
+*(Replace `node ...` with `npx -y safeship-mcp` if using the published npm package.)*
+
+### 3. Enforce Pre-Flight Checks in Agent Rules
+
+An MCP server exposes tools to the agent—it does **not** hook into or intercept shell commands (`git push`, `wrangler deploy`) at the OS level. To make your agent run SafeShip automatically before every push or deploy, add this to your `CLAUDE.md`, `AGENTS.md`, or `GEMINI.md`:
+
+```markdown
+Before running `git push` or `wrangler deploy`:
+1. Call `generate_safe_checklist` on the project directory.
+2. Call `verify_isolation_plan` with `existingProtectedNames` set to your live/production repo and Cloudflare project names.
+3. Abort immediately if either check fails.
+```
 
 ---
 
 ## How Developers Test SafeShip Locally
 
-To verify SafeShip in action before deploying:
-
-1. **Test `scan_secrets`:** Create a temporary test file with a fake key (e.g., `const testKey = "AIzaFAKE_TEST_KEY_12345";`) and run `scan_secrets`. SafeShip will flag the file and line number with a redacted snippet (`AIza...2345`).
-2. **Test `check_gitignore`:** Remove `.env` from `.gitignore` and run `check_gitignore`. SafeShip will return `{ safe: false, missingEntries: [".env"] }`.
-3. **Test `verify_isolation_plan`:** Pass a target repo name matching your protected production apps. SafeShip will return `{ allowed: false, reason: "..." }`.
+1. **Test `scan_secrets`:** Create a temporary file with a fake key (e.g., `const testKey = "AIzaFAKE_TEST_KEY_12345";`) and run `scan_secrets`. SafeShip flags the file and line number with a redacted snippet (`AIza...2345`).
+2. **Test `check_gitignore`:** Remove `.env` from `.gitignore` and run `check_gitignore`. SafeShip returns `safe: false` and lists `missingEntries: [".env"]`.
+3. **Test `verify_isolation_plan`:** Pass a `targetRepo` or `targetCloudflareProject` included in `existingProtectedNames` (or include `"--force"` in `commandFlags`). SafeShip returns `allowed: false`.
 4. **Test via MCP Inspector UI:**
    ```bash
-   npx @modelcontextprotocol/inspector npx safeship-mcp
+   npx @modelcontextprotocol/inspector node dist/index.js
    ```
 
 ## Tools Reference
 
-| Tool | Purpose | Key Output |
-| --- | --- | --- |
-| `scan_secrets` | Scans files for API keys, tokens, and private keys (ignores `node_modules`, `.git`, `dist`, `.env.example`). | `{ safe, findings[] }` (redacted) |
-| `check_gitignore` | Verifies `.gitignore` covers `.env`, `.env.local`, `.env*.local`, `*.pem` and checks `git ls-files`. | `{ safe, missingEntries, trackedSensitiveFiles }` |
-| `verify_isolation_plan` | Ensures target repo/Cloudflare names don't collide with protected names or use `--force` / `delete`. | `{ allowed, reason }` |
-| `generate_safe_checklist` | Combines `scan_secrets` and `check_gitignore` into a concise Markdown pre-flight report. | Markdown checklist |
+| Tool | Purpose | Parameters | Key Output |
+| --- | --- | --- | --- |
+| `scan_secrets` | Scans a file or directory for API keys, tokens, and private keys (ignores `node_modules`, `.git`, `dist`, `.env.example`). | `path?: string` (defaults to `cwd`) | `{ safe, findings[] }` (redacted) |
+| `check_gitignore` | Verifies `.gitignore` covers `.env`, `.env.local`, `.env*.local`, `*.pem` and checks `git ls-files`. | `path?: string` (defaults to `cwd`) | `{ safe, missingEntries, trackedSensitiveFiles }` |
+| `verify_isolation_plan` | Ensures target names don't collide with `existingProtectedNames` and blocks `--force` / `-f` / `delete`. | `targetRepo: string`, `targetCloudflareProject: string`, `existingProtectedNames: string[]`, `commandFlags?: string[]` | `{ allowed, reason }` |
+| `generate_safe_checklist` | Combines `scan_secrets` and `check_gitignore` into a concise Markdown pre-flight report. | `path?: string` (defaults to `cwd`) | Markdown checklist |
+
+> **How `existingProtectedNames` works:** Pass your protected production repository and Cloudflare project names directly in the `existingProtectedNames` array argument (typically configured in your `CLAUDE.md` / `AGENTS.md` / `GEMINI.md` rule so the agent always supplies the same list).
 
 ## Security Notes
 
