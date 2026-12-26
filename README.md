@@ -32,6 +32,12 @@ flowchart LR
     F -- No --> H[Abort & Report Redacted Findings]
 ```
 
+## Demo
+
+<p align="center">
+  <img src="assets/demo.gif" alt="SafeShip MCP 15-second demo" width="760" />
+</p>
+
 ## Terminal Preview
 
 ```text
