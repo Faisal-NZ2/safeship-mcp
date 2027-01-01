@@ -78,7 +78,12 @@ cd safeship-mcp
 npm install
 npm run build
 ```
-Then point your MCP client to `node /absolute/path/to/safeship-mcp/dist/index.js`.
+Then point your MCP client to `node /absolute/path/to/safeship-mcp/dist/index.js` (see step 2 below).
+
+> **Note:** Running `npx safeship-mcp` or `node dist/index.js` directly in a terminal will appear to hang silently—that is normal because it is a `stdio` MCP server waiting for an AI client. Press `Ctrl + C` to stop it. To test it visually in your browser (`localhost`), run:
+> ```bash
+> npx @modelcontextprotocol/inspector node dist/index.js
+> ```
 
 ### 2. Configure Your AI Agent / Editor
 
