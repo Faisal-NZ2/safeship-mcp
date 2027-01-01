@@ -72,6 +72,7 @@ npx safeship-mcp
 
 **Option B — From Source (recommended for local auditing or before npm publish):**
 ```bash
+cd ~
 git clone https://github.com/Faisal-NZ2/safeship-mcp.git
 cd safeship-mcp
 npm install
